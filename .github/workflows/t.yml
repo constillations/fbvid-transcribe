@@ -8,13 +8,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - run: pip install -q yt-dlp faster-whisper
+      - run: sudo apt-get install -y -qq ffmpeg && pip install -q yt-dlp faster-whisper numpy
       - run: yt-dlp -f "ba/b" -o "a.%(ext)s" --write-info-json "${{ inputs.url }}"
       - run: |
           python - <<"P"
           from faster_whisper import WhisperModel
           m=WhisperModel("small",compute_type="int8")
-          import glob; f=[x for x in glob.glob("a.*") if not x.endswith(".json")][0]; s,i=m.transcribe(f)
+          import glob,subprocess,wave,numpy as np; f=[x for x in glob.glob("a.*") if not x.endswith(".json")][0]
+          subprocess.run(["ffmpeg","-y","-i",f,"-ac","1","-ar","16000","w.wav"],check=True)
+          w=wave.open("w.wav"); a=np.frombuffer(w.readframes(w.getnframes()),np.int16).astype(np.float32)/32768
+          s,i=m.transcribe(a)
           open("transcript.txt","w").write(" ".join(x.text.strip() for x in s))
           P
       - uses: actions/upload-artifact@v4
